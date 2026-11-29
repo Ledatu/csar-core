@@ -1,3 +1,9 @@
+`httpx.ReadStrictJSONLimit` adds an explicit positive byte ceiling while retaining
+strict duplicate/case-alias/unknown-field/UTF-8/depth/trailing-document checks.
+The existing strict and compatibility readers keep their1MiB default. Owners
+must bound admission and choose endpoint-specific ceilings; no endpoint limit or
+runtime is enabled by this helper.
+
 ## Owner-bound typed filters — source only
 
 `queryfilter` compiles immutable AND/OR predicates and stable ordering over

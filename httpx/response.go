@@ -49,7 +49,11 @@ func WriteError(w http.ResponseWriter, err error) {
 // ReadJSON decodes a JSON request body into v. The body is limited to 1 MiB.
 // Returns a domain Validation error on malformed input.
 func ReadJSON(r *http.Request, v any) error {
-	body := http.MaxBytesReader(nil, r.Body, maxReadJSONBytes)
+	return readJSONLimit(r, v, maxReadJSONBytes)
+}
+
+func readJSONLimit(r *http.Request, v any, maxBytes int64) error {
+	body := http.MaxBytesReader(nil, r.Body, maxBytes)
 	defer body.Close()
 
 	dec := json.NewDecoder(body)

@@ -17,11 +17,18 @@ import (
 // 64 levels. Case aliases are ambiguous to encoding/json's struct field matcher.
 // Existing callers of ReadJSON retain their compatibility behavior.
 func ReadStrictJSON(r *http.Request, out any) error {
+	return ReadStrictJSONLimit(r, out, maxReadJSONBytes)
+}
+
+// ReadStrictJSONLimit applies the same strict object validation with an explicit
+// positive byte limit. Callers retain admission control and domain-specific
+// ceilings; the default ReadStrictJSON remains limited to1MiB.
+func ReadStrictJSONLimit(r *http.Request, out any, maxBytes int64) error {
 	invalid := csarerrors.Validation("invalid or ambiguous JSON object")
-	if r == nil || r.Body == nil {
+	if r == nil || r.Body == nil || maxBytes <= 0 {
 		return invalid
 	}
-	body := http.MaxBytesReader(nil, r.Body, maxReadJSONBytes)
+	body := http.MaxBytesReader(nil, r.Body, maxBytes)
 	defer body.Close()
 	data, err := io.ReadAll(body)
 	if err != nil || !utf8.Valid(data) {
@@ -40,7 +47,7 @@ func ReadStrictJSON(r *http.Request, out any) error {
 	// expanded/raw request values out of public security validation errors.
 	copyRequest := r.Clone(r.Context())
 	copyRequest.Body = io.NopCloser(bytes.NewReader(data))
-	if ReadJSON(copyRequest, out) != nil {
+	if readJSONLimit(copyRequest, out, maxBytes) != nil {
 		return invalid
 	}
 	return nil
