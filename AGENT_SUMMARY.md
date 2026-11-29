@@ -1,3 +1,12 @@
+## Owner-bound typed filters — source only
+
+`queryfilter` compiles immutable AND/OR predicates and stable ordering over
+owner-bound values. NULL, empty text, exact decimal strings and identifier-list
+membership remain distinct; no floating-point conversion, service DTOs, SQL,
+marketplace registry, authorization or business formulas enter the package.
+Owners retain their wire/row limits and provide values/identities. Select copies
+its result, validates typed numeric inputs and observes request cancellation.
+
 ## Opt-in outbound client metrics — source only
 
 `httpx/clientmetrics` provides fixed-label, caller-registry HTTP header/body and
