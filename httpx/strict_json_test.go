@@ -51,3 +51,31 @@ func TestReadStrictJSONSecurityObjects(t *testing.T) {
 		t.Fatal("legacy JSON behavior changed", err)
 	}
 }
+
+func TestReadStrictJSONExplicitLimitPreservesAllChecks(t *testing.T) {
+	type request struct {
+		Subject string `json:"subject"`
+	}
+	large := `{"subject":"` + strings.Repeat("x", maxReadJSONBytes+10) + `"}`
+	var out request
+	if err := ReadStrictJSON(httptest.NewRequest("POST", "/", strings.NewReader(large)), &out); err == nil {
+		t.Fatal("default byte limit changed")
+	}
+	if err := ReadStrictJSONLimit(httptest.NewRequest("POST", "/", strings.NewReader(large)), &out, int64(len(large))); err != nil || len(out.Subject) != maxReadJSONBytes+10 {
+		t.Fatal("explicit limit not used by complete decoder", err)
+	}
+	for _, limit := range []int64{-1, 0, int64(len(large) - 1)} {
+		if err := ReadStrictJSONLimit(httptest.NewRequest("POST", "/", strings.NewReader(large)), &out, limit); err == nil {
+			t.Fatal("invalid/exceeded bound accepted", limit)
+		}
+	}
+	for _, suffix := range []string{`,"Subject":"secret"}`, `,"unexpected":"secret"}`, `} {}`, `,"nested":[` + strings.Repeat("[", 64) + `0` + strings.Repeat("]", 64) + `]}`} {
+		body := strings.TrimSuffix(large, "}") + suffix
+		if err := ReadStrictJSONLimit(httptest.NewRequest("POST", "/", strings.NewReader(body)), &out, 4<<20); err == nil || strings.Contains(err.Error(), "secret") {
+			t.Fatal("large strict validation bypass/leak", err)
+		}
+	}
+	if err := ReadStrictJSONLimit(nil, &out, 1); err == nil {
+		t.Fatal("nil request")
+	}
+}
