@@ -80,3 +80,43 @@ func TestPublicOAuthResourceCannotSelectAnotherProfile(t *testing.T) {
 		t.Fatal("resource could select two profile authorities")
 	}
 }
+
+func TestPreRegisteredOAuthPolicy(t *testing.T) {
+	entry := `    pre_registered_clients:
+      - client_id: https://claude.ai/oauth/mcp-oauth-client-metadata
+        client_name: Claude
+        redirect_uris: [https://claude.ai/api/mcp/auth_callback]
+        grant_types: [authorization_code, refresh_token]
+        response_types: [code]
+        token_endpoint_auth_method: none
+`
+	body := credentialBase + credentialDeclaration + publicOAuthDeclaration + entry
+	if _, err := LoadFromBytes([]byte(body)); err != nil {
+		t.Fatal("disabled policy cannot be declared", err)
+	}
+	for name, change := range map[string]func(string) string{
+		"insecure identity": func(s string) string {
+			return strings.Replace(s, "https://claude.ai/oauth/", "http://claude.ai/oauth/", 1)
+		},
+		"query identity": func(s string) string {
+			return strings.Replace(s, "mcp-oauth-client-metadata", "mcp-oauth-client-metadata?secret=value", 1)
+		},
+		"wildcard callback": func(s string) string {
+			return strings.Replace(s, "https://claude.ai/api/", "https://*.claude.ai/api/", 1)
+		},
+		"secret auth": func(s string) string {
+			return strings.Replace(s, "token_endpoint_auth_method: none", "token_endpoint_auth_method: client_secret_basic", 1)
+		},
+		"unexpected grant": func(s string) string {
+			return strings.Replace(s, "authorization_code, refresh_token", "authorization_code, client_credentials", 1)
+		},
+		"duplicate":    func(s string) string { return s + strings.TrimPrefix(entry, "    pre_registered_clients:\n") },
+		"secret field": func(s string) string { return s + "        client_secret: secret\n" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadFromBytes([]byte(credentialBase + credentialDeclaration + publicOAuthDeclaration + change(entry))); err == nil {
+				t.Fatal("unsafe policy accepted")
+			}
+		})
+	}
+}
