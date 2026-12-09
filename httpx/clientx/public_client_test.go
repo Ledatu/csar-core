@@ -91,3 +91,10 @@ func TestPublicClientRejectsUnsafeRequestsBeforeNetwork(t *testing.T) {
 		t.Fatal("redirect accepted")
 	}
 }
+
+func TestPublicRedirectRemainsNonPublicDestination(t *testing.T) {
+	err := NewPublicHTTPClient(time.Second).CheckRedirect(nil, nil)
+	if !errors.Is(err, ErrPublicRedirect) || !errors.Is(err, ErrNonPublicDestination) {
+		t.Fatal("redirect classification weakened destination protection", err)
+	}
+}

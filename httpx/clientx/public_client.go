@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/netip"
@@ -13,6 +14,9 @@ import (
 // ErrNonPublicDestination means the request cannot be sent to a public HTTPS
 // destination. It deliberately excludes the URL, DNS results and credentials.
 var ErrNonPublicDestination = errors.New("clientx: public HTTPS destination required")
+
+// ErrPublicRedirect identifies a refused redirect while preserving the general destination error.
+var ErrPublicRedirect = fmt.Errorf("%w: redirect refused", ErrNonPublicDestination)
 
 // NewPublicHTTPClient returns a client for untrusted public HTTPS endpoints.
 // It disables environment proxies and redirects, checks every resolved address,
@@ -36,7 +40,7 @@ func NewPublicHTTPClient(timeout time.Duration) *http.Client {
 	return &http.Client{
 		Timeout: timeout, Transport: publicTransport{transport},
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
-			return ErrNonPublicDestination
+			return ErrPublicRedirect
 		},
 	}
 }

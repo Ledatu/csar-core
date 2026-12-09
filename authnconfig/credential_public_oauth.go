@@ -2,7 +2,13 @@ package authnconfig
 
 import (
 	"fmt"
+	"net/url"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/ledatu/csar-core/authntokens"
+	"github.com/ledatu/csar-core/caller"
 )
 
 // CredentialPublicOAuth exposes the existing generic issuer to public clients.
@@ -16,7 +22,20 @@ type CredentialPublicOAuth struct {
 	TokenEndpoint         string                   `yaml:"token_endpoint"`
 	RegistrationEndpoint  string                   `yaml:"registration_endpoint,omitempty"`
 	Profiles              []CredentialOAuthProfile `yaml:"profiles"`
+	PreRegisteredClients  []CredentialOAuthClient  `yaml:"pre_registered_clients,omitempty"`
 }
+
+// CredentialOAuthClient is an operator-reviewed exact public-client registration.
+// This is admission metadata, never a cabinet permission or an identity proof.
+type CredentialOAuthClient struct {
+	ClientID      string   `yaml:"client_id" json:"client_id"`
+	ClientName    string   `yaml:"client_name" json:"client_name"`
+	RedirectURIs  []string `yaml:"redirect_uris" json:"redirect_uris"`
+	GrantTypes    []string `yaml:"grant_types" json:"grant_types"`
+	ResponseTypes []string `yaml:"response_types" json:"response_types"`
+	AuthMethod    string   `yaml:"token_endpoint_auth_method" json:"token_endpoint_auth_method"`
+}
+
 type CredentialOAuthProfile struct {
 	ProfileID       string   `yaml:"profile_id"`
 	ResourceAliases []string `yaml:"resource_aliases,omitempty"`
@@ -29,6 +48,37 @@ func (c *CredentialConfig) validatePublicOAuth(profiles map[string]bool) error {
 	}
 	if p.Version != 1 || p.Enabled && !c.Enabled || !authntokens.ValidAudience(p.AuthorizationEndpoint) || !authntokens.ValidAudience(p.TokenEndpoint) || p.AuthorizationEndpoint == p.TokenEndpoint || p.DynamicClients && (!authntokens.ValidAudience(p.RegistrationEndpoint) || p.RegistrationEndpoint == p.AuthorizationEndpoint || p.RegistrationEndpoint == p.TokenEndpoint) || !p.DynamicClients && p.RegistrationEndpoint != "" || len(p.Profiles) < 1 || len(p.Profiles) > len(profiles) {
 		return fmt.Errorf("credentials: invalid public OAuth policy")
+	}
+	if len(p.PreRegisteredClients) > 16 {
+		return fmt.Errorf("credentials: too many pre-registered OAuth clients")
+	}
+	clients := map[string]bool{}
+	for _, c := range p.PreRegisteredClients {
+		u, err := url.Parse(c.ClientID)
+		if err != nil || !caller.ValidClientID(c.ClientID) || !strings.HasPrefix(c.ClientID, "https://") || u.Path == "" || u.Path == "/" || clients[c.ClientID] || !utf8.ValidString(c.ClientName) || utf8.RuneCountInString(strings.TrimSpace(c.ClientName)) < 1 || utf8.RuneCountInString(strings.TrimSpace(c.ClientName)) > 80 || strings.IndexFunc(c.ClientName, unicode.IsControl) >= 0 || len(c.RedirectURIs) == 0 || len(c.RedirectURIs) > 8 || c.AuthMethod != "none" {
+			return fmt.Errorf("credentials: invalid pre-registered OAuth client")
+		}
+		clients[c.ClientID] = true
+		redirects := map[string]bool{}
+		for _, value := range c.RedirectURIs {
+			if !authntokens.ValidAudience(value) || redirects[value] {
+				return fmt.Errorf("credentials: invalid pre-registered OAuth redirect")
+			}
+			redirects[value] = true
+		}
+		if len(c.ResponseTypes) != 1 || c.ResponseTypes[0] != "code" || len(c.GrantTypes) < 1 || len(c.GrantTypes) > 2 {
+			return fmt.Errorf("credentials: invalid pre-registered OAuth capabilities")
+		}
+		grants := map[string]bool{}
+		for _, value := range c.GrantTypes {
+			if (value != "authorization_code" && value != "refresh_token") || grants[value] {
+				return fmt.Errorf("credentials: invalid pre-registered OAuth grant")
+			}
+			grants[value] = true
+		}
+		if !grants["authorization_code"] {
+			return fmt.Errorf("credentials: missing pre-registered authorization code grant")
+		}
 	}
 	seen := map[string]bool{}
 	resources := map[string]bool{}

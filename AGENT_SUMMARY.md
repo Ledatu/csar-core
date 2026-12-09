@@ -1,3 +1,12 @@
+## Exact public OAuth pre-registration — source only
+
+Public OAuth policy can declare up to16 operator-reviewed exact HTTPS CIMD client
+registrations with explicit public auth/callback/code/optional refresh capability.
+Core validates the bounded schema; Authn owns full metadata decoding and admission.
+The public HTTPS client now distinguishes a refused redirect with ErrPublicRedirect
+while errors.Is(ErrNonPublicDestination) remains true. Redirect, DNS pinning,
+private-address and TLS behavior are unchanged. No runtime registry is activated.
+
 `httpx.ReadStrictJSONLimit` adds an explicit positive byte ceiling while retaining
 strict duplicate/case-alias/unknown-field/UTF-8/depth/trailing-document checks.
 The existing strict and compatibility readers keep their1MiB default. Owners
