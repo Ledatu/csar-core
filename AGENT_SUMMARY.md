@@ -1,3 +1,15 @@
+## Opt-in verified router identity
+
+`httpmiddleware.VerifiedRouterIdentity(request, expectedCN)` accepts only the
+configured verified mTLS peer, rejects case-insensitive duplicate reserved gateway
+assertions and reuses `gatewayctx.FromRequestChecked` for caller/origin envelopes.
+It returns fresh header identity without trusting an earlier request context;
+errors omit certificate/assertion contents. It does not interpret JWTs, authorize,
+select tenants/scopes or change trust roots. Owners retain canonical IDs, exact
+namespace/tenant, subject kind and current scoped decision checks. Existing
+parsers, middleware, UI/STS guards and default CNs are unchanged; adoption is
+explicit in the new advertising owner read paths only.
+
 ## Exact public OAuth pre-registration — source only
 
 Public OAuth policy can declare up to16 operator-reviewed exact HTTPS CIMD client
