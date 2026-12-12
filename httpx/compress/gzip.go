@@ -21,7 +21,7 @@ type Options struct {
 }
 
 // Gzip compresses successful JSON responses when the client accepts gzip.
-// Already-encoded, cookie-setting, no-store, no-transform, partial, HEAD and
+// Already-encoded, cookie-setting, no-transform, partial, HEAD and
 // upgrade responses pass through. An explicit flush commits the negotiated
 // encoding immediately, even below MinBytes, instead of delaying the stream.
 // It does not decompress requests or upstream responses, or enable itself in
@@ -104,10 +104,10 @@ func (w *writer) WriteHeader(code int) {
 func (w *writer) eligible() bool {
 	h := w.Header()
 	if w.code != http.StatusOK || hasContentEncoding(h) || h.Get("Content-Range") != "" ||
-		len(h.Values("Set-Cookie")) > 0 || directive(strings.Join(h.Values("Cache-Control"), ","), "no-transform") ||
-		directive(strings.Join(h.Values("Cache-Control"), ","), "no-store") {
+		len(h.Values("Set-Cookie")) > 0 || directive(strings.Join(h.Values("Cache-Control"), ","), "no-transform") {
 		return false
 	}
+	// no-store restricts cache storage, not encoding (RFC 9111, 5.2.2.5–6).
 	mediaType, _, err := mime.ParseMediaType(h.Get("Content-Type"))
 	return err == nil && (mediaType == "application/json" || strings.HasSuffix(mediaType, "+json"))
 }

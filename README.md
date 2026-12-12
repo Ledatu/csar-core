@@ -397,8 +397,10 @@ minimum body prefix (configurable from 1–64 KiB). Bodies stream after that dec
 an explicit flush immediately commits the negotiated encoding, even below
 that threshold. Set Content-Type
 before writing. Non-JSON, HEAD, ranges/partial responses, upgrades, Set-Cookie,
-no-store and request/response no-transform bypass encoding. Existing content
-encodings are preserved; client gzip quality/wildcard preferences are respected.
+and request/response no-transform bypass encoding. Cache-Control: no-store,
+no-cache and private are preserved and do not prevent compression; cache storage
+restrictions still apply independently. Existing content encodings are preserved;
+client gzip quality/wildcard preferences are respected.
 
 Apply outside redaction and representation caches. Encoding adds Vary:
 Accept-Encoding, removes the original Content-Length/body digests, and weakens a

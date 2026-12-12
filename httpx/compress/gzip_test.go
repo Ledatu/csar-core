@@ -100,7 +100,7 @@ func TestBypasses(t *testing.T) {
 		{name: "already-br", headers: http.Header{"Content-Encoding": {"br"}}},
 		{name: "no-transform", headers: http.Header{"Cache-Control": {"public, no-transform"}}},
 		{name: "request-no-transform", request: http.Header{"Cache-Control": {"no-transform"}}},
-		{name: "no-store", headers: http.Header{"Cache-Control": {"no-store"}}},
+		{name: "no-store-no-transform", headers: http.Header{"Cache-Control": {"no-store", "No-Transform"}}},
 		{name: "cookie", headers: http.Header{"Set-Cookie": {"session=opaque"}}},
 		{name: "sse", headers: http.Header{"Content-Type": {"text/event-stream"}}},
 		{name: "binary", headers: http.Header{"Content-Type": {"application/octet-stream"}}},
@@ -142,6 +142,48 @@ func TestBypasses(t *testing.T) {
 				t.Fatal("bypass encoding changed")
 			}
 		})
+	}
+}
+
+func TestCacheDirectivesPreservedDuringCompression(t *testing.T) {
+	body := []byte(`{"data":"` + strings.Repeat("abc", 2048) + `"}`)
+	for _, directives := range [][]string{{"no-store"}, {"private, no-store, no-cache, max-age=0"}, {"private", "No-Store"}, {"no-cache"}, {"private"}} {
+		for _, accept := range []string{"gzip", "identity", "gzip;q=0"} {
+			t.Run(strings.Join(directives, "/")+"/"+accept, func(t *testing.T) {
+				h := Gzip(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					w.Header()["Cache-Control"] = directives
+					_, _ = w.Write(body)
+				}), Options{})
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.Header.Set("Accept-Encoding", accept)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, req)
+				if got := rec.Header().Values("Cache-Control"); strings.Join(got, "\n") != strings.Join(directives, "\n") {
+					t.Fatalf("cache policy changed: %v", got)
+				}
+				if (rec.Header().Get("Content-Encoding") == "gzip") != (accept == "gzip") {
+					t.Fatalf("unexpected encoding: %v", rec.Header())
+				}
+				decoded := rec.Body.Bytes()
+				if accept == "gzip" {
+					zr, err := gzip.NewReader(bytes.NewReader(decoded))
+					if err != nil {
+						t.Fatal(err)
+					}
+					decoded, err = io.ReadAll(zr)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := zr.Close(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if !bytes.Equal(decoded, body) {
+					t.Fatal("response contents changed")
+				}
+			})
+		}
 	}
 }
 
