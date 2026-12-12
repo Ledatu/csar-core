@@ -1,3 +1,7 @@
+## Native public OAuth registration
+
+Optional application_type preserves native CIMD metadata. Explicit native registrations accept bounded exact loopback HTTP callbacks; existing omitted/web registration rules remain HTTPS-only. authntokens now owns the unchanged OAuth redirect syntax and duplicate-parameter predicates reused by Authn. This adds no client identity, permission, scope, URL fetch or activation default.
+
 ## Opt-in verified router identity
 
 `httpmiddleware.VerifiedRouterIdentity(request, expectedCN)` accepts only the
