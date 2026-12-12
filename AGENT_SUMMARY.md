@@ -53,11 +53,13 @@ that phase. No app option, service image or instrumentation is activated here.
 
 `httpx/compress` provides pooled BestSpeed JSON response encoding with a bounded
 1 KiB prefix, quality-aware Accept-Encoding and preserved upstream encodings.
-Explicit flushes commit negotiated encoding immediately, even for short prefixes. No-store/no-transform, cookies,
+Explicit flushes commit negotiated encoding immediately, even for short prefixes. No-transform, cookies,
 HEAD/ranges/partial/non-JSON/upgrade responses bypass encoding. Encoding updates
 Vary/length/validators/digests and preserves trailers. Apply outside redaction and
 representation caches; this package activates no service configuration. Native
 HTTP tests cover standard Go decoding, streaming/trailers and finalization errors.
+Cache-Control no-store/no-cache/private are preserved and permit encoding;
+storage restrictions are independent and remain enforced by the caller's cache.
 
 ## Profile-bound public OAuth policy — receiver contract
 
