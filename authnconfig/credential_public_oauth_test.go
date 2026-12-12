@@ -120,3 +120,33 @@ func TestPreRegisteredOAuthPolicy(t *testing.T) {
 		})
 	}
 }
+
+func TestPreRegisteredNativeCodexPolicy(t *testing.T) {
+	entry := `    pre_registered_clients:
+      - client_id: https://chatgpt.com/oauth/codex/client.json
+        client_name: Codex
+        application_type: native
+        redirect_uris: [http://127.0.0.1/callback, http://localhost/callback]
+        grant_types: [authorization_code, refresh_token]
+        response_types: [code]
+        token_endpoint_auth_method: none
+`
+	body := credentialBase + credentialDeclaration + publicOAuthDeclaration
+	if _, err := LoadFromBytes([]byte(body + entry)); err != nil {
+		t.Fatal(err)
+	}
+	for name, changed := range map[string]string{
+		"web loopback":      strings.Replace(entry, "application_type: native", "application_type: web", 1),
+		"implicit loopback": strings.Replace(entry, "        application_type: native\n", "", 1),
+		"unknown type":      strings.Replace(entry, "application_type: native", "application_type: desktop", 1),
+		"external HTTP":     strings.Replace(entry, "http://127.0.0.1/callback", "http://attacker.example/callback", 1),
+		"lookalike host":    strings.Replace(entry, "http://localhost/callback", "http://localhost.attacker.example/callback", 1),
+		"reserved query":    strings.Replace(entry, "http://localhost/callback", "http://localhost/callback?code=bad", 1),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := LoadFromBytes([]byte(body + changed)); err == nil {
+				t.Fatal("unsafe native registration accepted")
+			}
+		})
+	}
+}

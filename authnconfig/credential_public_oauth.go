@@ -28,12 +28,13 @@ type CredentialPublicOAuth struct {
 // CredentialOAuthClient is an operator-reviewed exact public-client registration.
 // This is admission metadata, never a cabinet permission or an identity proof.
 type CredentialOAuthClient struct {
-	ClientID      string   `yaml:"client_id" json:"client_id"`
-	ClientName    string   `yaml:"client_name" json:"client_name"`
-	RedirectURIs  []string `yaml:"redirect_uris" json:"redirect_uris"`
-	GrantTypes    []string `yaml:"grant_types" json:"grant_types"`
-	ResponseTypes []string `yaml:"response_types" json:"response_types"`
-	AuthMethod    string   `yaml:"token_endpoint_auth_method" json:"token_endpoint_auth_method"`
+	ApplicationType string   `yaml:"application_type,omitempty" json:"application_type,omitempty"`
+	ClientID        string   `yaml:"client_id" json:"client_id"`
+	ClientName      string   `yaml:"client_name" json:"client_name"`
+	RedirectURIs    []string `yaml:"redirect_uris" json:"redirect_uris"`
+	GrantTypes      []string `yaml:"grant_types" json:"grant_types"`
+	ResponseTypes   []string `yaml:"response_types" json:"response_types"`
+	AuthMethod      string   `yaml:"token_endpoint_auth_method" json:"token_endpoint_auth_method"`
 }
 
 type CredentialOAuthProfile struct {
@@ -53,15 +54,23 @@ func (c *CredentialConfig) validatePublicOAuth(profiles map[string]bool) error {
 		return fmt.Errorf("credentials: too many pre-registered OAuth clients")
 	}
 	clients := map[string]bool{}
-	for _, c := range p.PreRegisteredClients {
+	for i := range p.PreRegisteredClients {
+		c := &p.PreRegisteredClients[i]
 		u, err := url.Parse(c.ClientID)
 		if err != nil || !caller.ValidClientID(c.ClientID) || !strings.HasPrefix(c.ClientID, "https://") || u.Path == "" || u.Path == "/" || clients[c.ClientID] || !utf8.ValidString(c.ClientName) || utf8.RuneCountInString(strings.TrimSpace(c.ClientName)) < 1 || utf8.RuneCountInString(strings.TrimSpace(c.ClientName)) > 80 || strings.IndexFunc(c.ClientName, unicode.IsControl) >= 0 || len(c.RedirectURIs) == 0 || len(c.RedirectURIs) > 8 || c.AuthMethod != "none" {
 			return fmt.Errorf("credentials: invalid pre-registered OAuth client")
 		}
 		clients[c.ClientID] = true
+		if c.ApplicationType != "" && c.ApplicationType != "web" && c.ApplicationType != "native" {
+			return fmt.Errorf("credentials: invalid pre-registered OAuth application type")
+		}
 		redirects := map[string]bool{}
 		for _, value := range c.RedirectURIs {
-			if !authntokens.ValidAudience(value) || redirects[value] {
+			valid := authntokens.ValidAudience(value)
+			if c.ApplicationType == "native" {
+				valid = len(value) <= 2048 && authntokens.ValidOAuthRedirect(value)
+			}
+			if !valid || redirects[value] {
 				return fmt.Errorf("credentials: invalid pre-registered OAuth redirect")
 			}
 			redirects[value] = true
