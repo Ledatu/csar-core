@@ -59,6 +59,7 @@ type CredentialAdmission struct {
 }
 
 type CredentialProfile struct {
+	ImportedAccessPrefix   string                      `yaml:"imported_access_prefix,omitempty"`
 	Admission              *CredentialAdmission        `yaml:"admission,omitempty"`
 	ManualIssuance         *CredentialManualIssuance   `yaml:"manual_issuance,omitempty"`
 	ID                     string                      `yaml:"id"`
@@ -184,6 +185,9 @@ func (c *CredentialConfig) validateRuntime(generalCAFile string, receiver bool) 
 }
 
 func (p *CredentialProfile) validate() error {
+	if p.ImportedAccessPrefix != "" && (!authntokens.ValidImportPrefix(p.ImportedAccessPrefix) || p.ManualIssuance != nil || len(p.SelectionModes) != 1 || p.SelectionModes[0] != authntokens.Selected) {
+		return fmt.Errorf("credentials: imported profiles require explicit resources and no issuance")
+	}
 	if a := p.Admission; a != nil {
 		if !authntokens.ValidProfileID(a.DecisionProfile) || a.Resource.Validate() != nil || a.RequiredScope.Validate() != nil {
 			return fmt.Errorf("credentials: invalid profile admission")

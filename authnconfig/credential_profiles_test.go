@@ -382,3 +382,35 @@ func TestProfileAdmissionRequiresCompatibleReaderAndExactPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestImportProfileRequiresIsolatedAccess(t *testing.T) {
+	var cfg struct {
+		Credentials CredentialConfig `yaml:"credentials"`
+	}
+	if err := yaml.Unmarshal([]byte(credentialDeclaration), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.Credentials.Profiles[0]
+	p.ImportedAccessPrefix = "prior_"
+	p.SelectionModes = []authntokens.SelectionMode{authntokens.Selected}
+	p.ManualIssuance = nil
+	if err := p.validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"csar_v1_access_", "bad prefix", "old", "_"} {
+		bad := p
+		bad.ImportedAccessPrefix = prefix
+		if bad.validate() == nil {
+			t.Fatal(prefix)
+		}
+	}
+	bad := p
+	bad.SelectionModes = []authntokens.SelectionMode{authntokens.CurrentAndFuture}
+	if bad.validate() == nil {
+		t.Fatal("broad selection allowed")
+	}
+	p.ManualIssuance = &CredentialManualIssuance{Family: "api_key", MaxTTL: p.GrantTTL}
+	if p.validate() == nil {
+		t.Fatal("issuance allowed")
+	}
+}
