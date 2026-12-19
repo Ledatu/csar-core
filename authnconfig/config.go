@@ -11,7 +11,6 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/google/uuid"
 	"github.com/ledatu/csar-core/authntokens"
 	"github.com/ledatu/csar-core/configutil"
 	"github.com/ledatu/csar-core/email"
@@ -46,7 +45,6 @@ type Config struct {
 	BotVerify              *BotVerifyConfig               `yaml:"bot_verify,omitempty"`
 	EmailOTP               *EmailOTPConfig                `yaml:"email_otp,omitempty"`
 	LegacyLogin            LegacyLoginConfig              `yaml:"legacy_login,omitempty"`
-	LegacyUsersSync        LegacyUsersSyncConfig          `yaml:"legacy_users_sync,omitempty"`
 	BrowserDirectory       *BrowserDirectoryConfig        `yaml:"browser_directory,omitempty"`
 	IdentityImport         *IdentityImportConfig          `yaml:"identity_import,omitempty"`
 	RouteTokens            map[string]RouteTokenConfig    `yaml:"route_tokens,omitempty"`
@@ -115,42 +113,6 @@ func (c *EmailOTPConfig) EmailDelivery() email.Config {
 // LegacyLoginConfig controls temporary migration-only login bridges.
 type LegacyLoginConfig struct {
 	TelegramJWT LegacyTelegramJWTConfig `yaml:"telegram_jwt,omitempty"`
-}
-
-// Defaults for the legacy users sync request and apply caps.
-const (
-	DefaultLegacyUsersSyncMaxUsers   = 20000
-	DefaultLegacyUsersSyncMaxLinks   = 100
-	DefaultLegacyUsersSyncMaxCreates = 20
-)
-
-// Legacy users sync apply actions.
-const (
-	LegacyUsersSyncActionLink   = "link"
-	LegacyUsersSyncActionCreate = "create"
-)
-
-// LegacyUsersSyncConfig gates the service endpoint that reconciles legacy
-// Mongo user identities into authn users and provider links.
-type LegacyUsersSyncConfig struct {
-	// LockDatabaseDSN must use a session pool or a direct PostgreSQL connection.
-	LockDatabaseDSN string   `yaml:"lock_database_dsn,omitempty"`
-	Enabled         bool     `yaml:"enabled"`
-	AllowedSubjects []string `yaml:"allowed_subjects,omitempty"`
-	MaxUsers        int      `yaml:"max_users,omitempty"`
-	// IdentityOverrides maps legacy user ids whose Telegram link id differs
-	// from the id stored in Mongo to their authn user id.
-	IdentityOverrides map[int64]string           `yaml:"identity_overrides,omitempty"`
-	Apply             LegacyUsersSyncApplyConfig `yaml:"apply,omitempty"`
-}
-
-// LegacyUsersSyncApplyConfig lists the writes an apply request may run. A
-// request asking for more than the plan's cap of an action runs none of it.
-type LegacyUsersSyncApplyConfig struct {
-	Enabled    bool     `yaml:"enabled"`
-	Actions    []string `yaml:"actions,omitempty"`
-	MaxLinks   int      `yaml:"max_links,omitempty"`
-	MaxCreates int      `yaml:"max_creates,omitempty"`
 }
 
 // LegacyTelegramJWTConfig verifies old Telegram-scoped HS256 JWTs and exchanges
@@ -351,15 +313,6 @@ func loadFromBytes(data []byte, credentialReceiver, manualIssuance, publicOAuth,
 	if cfg.Session.CleanupInterval.Duration == 0 {
 		cfg.Session.CleanupInterval = NewDuration(1 * time.Hour)
 	}
-	if cfg.LegacyUsersSync.MaxUsers == 0 {
-		cfg.LegacyUsersSync.MaxUsers = DefaultLegacyUsersSyncMaxUsers
-	}
-	if cfg.LegacyUsersSync.Apply.MaxLinks == 0 {
-		cfg.LegacyUsersSync.Apply.MaxLinks = DefaultLegacyUsersSyncMaxLinks
-	}
-	if cfg.LegacyUsersSync.Apply.MaxCreates == 0 {
-		cfg.LegacyUsersSync.Apply.MaxCreates = DefaultLegacyUsersSyncMaxCreates
-	}
 	if cfg.QRLogin.TTL.Duration == 0 {
 		cfg.QRLogin.TTL = NewDuration(2 * time.Minute)
 	}
@@ -551,12 +504,6 @@ func (c *Config) validateRuntime(receiver bool) error {
 	if err := c.LegacyLogin.validate(); err != nil {
 		return err
 	}
-	if err := c.LegacyUsersSync.validate(); err != nil {
-		return err
-	}
-	if c.Database.Driver == "postgres" && c.LegacyUsersSync.Enabled && c.LegacyUsersSync.Apply.Enabled && strings.TrimSpace(c.LegacyUsersSync.LockDatabaseDSN) == "" {
-		return fmt.Errorf("legacy_users_sync.lock_database_dsn is required for PostgreSQL apply (session pooling or direct connection)")
-	}
 	if err := c.validateIdentityPolicy(); err != nil {
 		return err
 	}
@@ -580,37 +527,6 @@ func (c *LegacyLoginConfig) validate() error {
 	}
 	if tg.MaxTokenAge.Duration < 0 {
 		return fmt.Errorf("legacy_login.telegram_jwt.max_token_age must be greater than or equal to zero")
-	}
-	return nil
-}
-
-func (c *LegacyUsersSyncConfig) validate() error {
-	if !c.Enabled {
-		return nil
-	}
-	if len(c.AllowedSubjects) == 0 {
-		return fmt.Errorf("legacy_users_sync.allowed_subjects is required when enabled")
-	}
-	for _, subject := range c.AllowedSubjects {
-		if !strings.HasPrefix(subject, "svc:") {
-			return fmt.Errorf("legacy_users_sync.allowed_subjects: %q is not a service subject", subject)
-		}
-	}
-	if c.MaxUsers < 0 {
-		return fmt.Errorf("legacy_users_sync.max_users must be greater than zero")
-	}
-	for legacyID, userID := range c.IdentityOverrides {
-		if _, err := uuid.Parse(userID); err != nil {
-			return fmt.Errorf("legacy_users_sync.identity_overrides[%d]: %q is not a user id", legacyID, userID)
-		}
-	}
-	if c.Apply.MaxLinks < 0 || c.Apply.MaxCreates < 0 {
-		return fmt.Errorf("legacy_users_sync.apply caps must not be negative")
-	}
-	for _, action := range c.Apply.Actions {
-		if action != LegacyUsersSyncActionLink && action != LegacyUsersSyncActionCreate {
-			return fmt.Errorf("legacy_users_sync.apply.actions: unknown action %q", action)
-		}
 	}
 	return nil
 }

@@ -418,11 +418,10 @@ Postgres utilities, and secret redaction.
 - Read `audit/outbox.go`, `audit/outbox_relay.go`, `s3store/stream.go` and the
   guarded localhost integration tests before extending these contracts.
 
-## Legacy sync session endpoint
-`legacy_users_sync.lock_database_dsn` is startup-only and required for enabled
-PostgreSQL apply. It must select session pooling or direct PostgreSQL; normal
-transaction-pooled requests remain independent. This is authn-specific schema,
-not a new shared locking primitive. Dry-run does not need this endpoint.
+## Identity import session endpoint
+`identity_import.lock_database_dsn` is startup-only. Apply requires a session
+pool or direct PostgreSQL connection. Dry runs require no lock. Source mapping
+belongs to the caller. The receiver accepts only the configured identity policy.
 
 ## Email delivery portability (source only, October 11, 2026)
 - `email` is the shared transport boundary for Postbox HTTP and Selectel SMTP.
