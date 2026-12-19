@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/ledatu/csar-core/authntokens"
 	"github.com/ledatu/csar-core/caller"
 	"github.com/ledatu/csar-core/configutil"
@@ -50,6 +51,32 @@ type ServiceDecisionProfile struct {
 	Resource string                `yaml:"resource"`
 	Action   string                `yaml:"action"`
 	Bindings []ServiceScopeBinding `yaml:"bindings"`
+	// Optional restrictions on decide inputs, in addition to the protocol bounds.
+	SingleResource bool `yaml:"single_resource,omitempty"`
+	RequireUUIDs   bool `yaml:"require_uuids,omitempty"`
+}
+
+// AllowsDecisionInput narrows an already validated request. It does not grant access.
+func (p *ServiceDecisionProfile) AllowsDecisionInput(subject string, refs []authntokens.ResourceRef) bool {
+	if p.SingleResource && len(refs) != 1 {
+		return false
+	}
+	if !p.RequireUUIDs {
+		return true
+	}
+	canonical := func(s string) bool {
+		id, err := uuid.Parse(s)
+		return err == nil && id != uuid.Nil && id.String() == s
+	}
+	if !canonical(subject) {
+		return false
+	}
+	for _, ref := range refs {
+		if !canonical(ref.ID) {
+			return false
+		}
+	}
+	return true
 }
 
 // Tenant bindings append the exact resource ID to a bounded literal prefix.
@@ -180,6 +207,9 @@ func (op *ServiceOperation) validate(profiles map[string]*ServiceDecisionProfile
 	for i, id := range op.Profiles {
 		if profiles[id] == nil || slices.Contains(op.Profiles[:i], id) {
 			return fmt.Errorf("service_policies: unknown or duplicate operation profile")
+		}
+		if op.Operation != "decide" && (profiles[id].SingleResource || profiles[id].RequireUUIDs) {
+			return fmt.Errorf("service_policies: decision input constraints require decide")
 		}
 	}
 	switch op.Operation {

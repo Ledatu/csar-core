@@ -1,3 +1,7 @@
+## Optional decision input restrictions
+
+Decision profiles may opt into single_resource and require_uuids for decide-only operations. Both default off. Strict schema readers must be upgraded before publishing these fields.
+
 ## Universal private operation audit summary — source only
 
 `audit/summary` defines X-CSAR-Audit-Summary v1 for registered operations in any
