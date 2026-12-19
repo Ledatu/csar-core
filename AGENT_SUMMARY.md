@@ -584,3 +584,11 @@ Content-Encoding lines prevent recompression, including later nonempty lines.
 `httpx/clientx.DoBytes` reuses the existing client execution, byte bounds,
 error provenance and body cleanup for binary owner responses. It returns no
 partial document on failure and introduces no retry behavior.
+
+## Imported direct access
+
+An import profile requires imported_access_prefix, selected resources and no
+manual issuance. Only a direct access-resource operation explicitly carrying
+the matching non-native prefix may return an unclassified legacy API key.
+All native credential operations and delegation keep their verified identity
+requirements. The issuer must bind the prefix to persisted imported grants.

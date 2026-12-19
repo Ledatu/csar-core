@@ -24,14 +24,15 @@ func IsDelegationV2(mode string) bool {
 // V2 is separate from v1: namespace/profile authority cannot be silently dropped.
 // Purpose retains the three established meanings; route modes explicitly opt in.
 type DelegationRequestV2 struct {
-	Version   int          `json:"version"`
-	Token     string       `json:"token"`
-	Purpose   string       `json:"purpose"`
-	ProfileID string       `json:"profile_id"`
-	Audience  string       `json:"audience"`
-	Scope     string       `json:"scope"`
-	Namespace string       `json:"namespace"`
-	Resource  *ResourceRef `json:"resource,omitempty"`
+	ImportedPrefix string       `json:"imported_prefix,omitempty"`
+	Version        int          `json:"version"`
+	Token          string       `json:"token"`
+	Purpose        string       `json:"purpose"`
+	ProfileID      string       `json:"profile_id"`
+	Audience       string       `json:"audience"`
+	Scope          string       `json:"scope"`
+	Namespace      string       `json:"namespace"`
+	Resource       *ResourceRef `json:"resource,omitempty"`
 }
 type DelegationResultV2 struct {
 	Version         int              `json:"version"`
@@ -61,9 +62,25 @@ func ValidCredentialBearer(token string) bool {
 	}
 	return true
 }
+
+// ValidImportPrefix keeps imported access keys separate from native credential families.
+func ValidImportPrefix(s string) bool {
+	if len(s) < 4 || len(s) > 64 || strings.HasPrefix(s, "csar_") || !strings.HasSuffix(s, "_") {
+		return false
+	}
+	for _, r := range s {
+		if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '_' {
+			return false
+		}
+	}
+	return true
+}
 func (r *DelegationRequestV2) Validate() error {
 	if r == nil || r.Version != 2 || !ValidCredentialBearer(r.Token) || (!IsDelegation(r.Purpose) && r.Purpose != AccessResource) || !ValidProfileID(r.ProfileID) || !ValidAudience(r.Audience) || !ValidScope(r.Scope) || !ValidNamespace(r.Namespace) {
 		return fmt.Errorf("invalid v2 delegation request")
+	}
+	if r.ImportedPrefix != "" && (r.Purpose != AccessResource || !ValidImportPrefix(r.ImportedPrefix) || !strings.HasPrefix(r.Token, r.ImportedPrefix) || len(r.Token) <= len(r.ImportedPrefix)) {
+		return fmt.Errorf("invalid imported access binding")
 	}
 	if (r.Purpose == GrantResource || r.Purpose == AccessResource) != (r.Resource != nil) || r.Resource != nil && (r.Resource.Validate() != nil || r.Resource.Namespace != r.Namespace) {
 		return fmt.Errorf("invalid v2 resource binding")
@@ -79,7 +96,14 @@ func (out *DelegationResultV2) ValidateFor(in *DelegationRequestV2, now time.Tim
 		return deny
 	}
 	id := out.Identity
-	if (id.CallerKind != caller.Agent && id.CallerKind != caller.Application) || id.OwnerSubject != id.EffectiveSubject || id.CredentialID == "" || id.Assurance != caller.Verified {
+	classified := (id.CallerKind == caller.Agent || id.CallerKind == caller.Application) && id.Assurance == caller.Verified
+	if in.ImportedPrefix != "" {
+		if id.CredentialKind != caller.APIKey || id.ClientID != "" || id.ConnectionID != "" {
+			return deny
+		}
+		classified = classified || id.CallerKind == caller.Unknown && id.Assurance == caller.Legacy && id.CallerID == ""
+	}
+	if !classified || id.OwnerSubject != id.EffectiveSubject || id.CredentialID == "" {
 		return deny
 	}
 	if in.Purpose == GrantExchange || in.Purpose == AccessResource {
