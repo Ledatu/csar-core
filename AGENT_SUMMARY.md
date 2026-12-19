@@ -1,3 +1,14 @@
+## Universal private operation audit summary — source only
+
+`audit/summary` defines X-CSAR-Audit-Summary v1 for registered operations in any
+protocol/service. Strict bounded JSON, identifiers, outcomes, status consistency,
+active-secret rejection and duplicate/unknown-field rejection are shared by
+producers and receivers. No MCP dependency, service allowlist, free-form payloads
+or identity assertion exists. This supplements audit.Event/HTTP diagnostics;
+route opt-in, authenticated verified mTLS and body/query suppression remain the
+receiver's responsibility. See audit/summary/README.md. Upgrade all receivers
+before producers; this source addition does not activate or deploy anything.
+
 ## Native public OAuth registration
 
 Optional application_type preserves native CIMD metadata. Explicit native registrations accept bounded exact loopback HTTP callbacks; existing omitted/web registration rules remain HTTPS-only. authntokens now owns the unchanged OAuth redirect syntax and duplicate-parameter predicates reused by Authn. This adds no client identity, permission, scope, URL fetch or activation default.
