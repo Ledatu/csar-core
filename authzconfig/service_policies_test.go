@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ledatu/csar-core/authntokens"
 	"gopkg.in/yaml.v3"
 )
 
@@ -320,5 +321,23 @@ func TestExplicitFullServiceReceiver(t *testing.T) {
 		if _, err := LoadFromBytesWithServiceCapabilities([]byte(strings.Replace(base+declaration, change.old, change.new, 1))); err == nil {
 			t.Fatal("unsafe service receiver accepted", change.old)
 		}
+	}
+}
+
+func TestDecisionInputRestrictions(t *testing.T) {
+	const id = "a1234567-0000-4000-8000-000000000001"
+	ref := authntokens.ResourceRef{Namespace: "workspace", ID: id}
+	p := ServiceDecisionProfile{SingleResource: true, RequireUUIDs: true}
+	if !p.AllowsDecisionInput(id, []authntokens.ResourceRef{ref}) || p.AllowsDecisionInput(id, nil) || p.AllowsDecisionInput(id, []authntokens.ResourceRef{ref, ref}) {
+		t.Fatal("incorrect cardinality")
+	}
+	for _, bad := range []string{"actor", "00000000-0000-0000-0000-000000000000", strings.ToUpper(id), strings.ReplaceAll(id, "-", "")} {
+		if p.AllowsDecisionInput(bad, []authntokens.ResourceRef{ref}) || p.AllowsDecisionInput(id, []authntokens.ResourceRef{{Namespace: "workspace", ID: bad}}) {
+			t.Fatal("invalid UUID accepted")
+		}
+	}
+	data := strings.Replace(servicePolicyDeclaration, "action: read", "action: read\n      single_resource: true\n      require_uuids: true", 1)
+	if _, err := LoadFromBytes([]byte(servicePolicyBase + data)); err == nil {
+		t.Fatal("constrained profile permitted on non-decision operation")
 	}
 }
