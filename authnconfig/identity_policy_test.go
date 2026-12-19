@@ -75,3 +75,42 @@ func TestIdentityImporterPolicy(t *testing.T) {
 		t.Fatal("nil target override")
 	}
 }
+
+// During a rolling upgrade the old manifest can outlive a receiver. It must
+// neither enable the importer nor supply missing policy or session settings.
+func TestRetiredSyncCannotAuthorizeIdentityImport(t *testing.T) {
+	const previous = `legacy_users_sync:
+  enabled: true
+  allowed_subjects: ["svc:old"]
+  lock_database_dsn: "previous-session"
+  apply: {enabled: true, actions: [create]}
+`
+	cfg, err := LoadFromBytesWithProfileAdmission([]byte(authnBaseYAML + previous))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.IdentityImport != nil {
+		t.Fatal("retired settings activated an importer")
+	}
+	const policy = `identity_import:
+  version: 1
+  enabled: false
+  importers:
+    source-a:
+      subject: svc:fixture
+      source: source-a
+      providers: [external]
+      max_users: 10
+`
+	cfg, err = LoadFromBytesWithProfileAdmission([]byte(authnBaseYAML + previous + policy))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cfg.IdentityImport
+	if p == nil || p.Enabled || p.LockDatabaseDSN != "" || len(p.Importers) != 1 || p.Importers["source-a"].Apply.Enabled {
+		t.Fatal("import authority inherited retired settings")
+	}
+	if _, err = LoadFromBytesWithProfileAdmission([]byte(authnBaseYAML + previous + policy + "      apply: {enabled: true, actions: [create], max_creates: 1}\n")); err == nil || !strings.Contains(err.Error(), "missing session-safe lock endpoint") {
+		t.Fatalf("unexpected validation for missing importer session DSN: %v", err)
+	}
+}

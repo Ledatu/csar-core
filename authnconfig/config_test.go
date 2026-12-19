@@ -387,7 +387,7 @@ email_otp:
 	}
 }
 
-const legacyUsersSyncBaseYAML = `
+const authnBaseYAML = `
 base_url: "https://auth.example.com"
 database:
   dsn: "postgres://test"
@@ -399,116 +399,6 @@ oauth:
       client_secret: "secret"
 `
 
-func TestLoadFromBytes_LegacyUsersSyncDisabledByDefault(t *testing.T) {
-	cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML))
-	if err != nil {
-		t.Fatalf("LoadFromBytes() error = %v", err)
-	}
-	if cfg.LegacyUsersSync.Enabled {
-		t.Fatal("legacy users sync should be disabled by default")
-	}
-	if cfg.LegacyUsersSync.MaxUsers != DefaultLegacyUsersSyncMaxUsers {
-		t.Fatalf("max_users = %d, want %d", cfg.LegacyUsersSync.MaxUsers, DefaultLegacyUsersSyncMaxUsers)
-	}
-}
-
-func TestLoadFromBytes_LegacyUsersSync(t *testing.T) {
-	cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  max_users: 500
-  identity_overrides:
-    933839157: "0b9d6a0e-3a4f-4a55-9d4c-2f1f0f6f7a11"
-`))
-	if err != nil {
-		t.Fatalf("LoadFromBytes() error = %v", err)
-	}
-	got := cfg.LegacyUsersSync
-	if !got.Enabled || got.MaxUsers != 500 || got.IdentityOverrides[933839157] != "0b9d6a0e-3a4f-4a55-9d4c-2f1f0f6f7a11" {
-		t.Fatalf("legacy users sync = %+v", got)
-	}
-	if got.Apply.Enabled || got.Apply.MaxLinks != DefaultLegacyUsersSyncMaxLinks || got.Apply.MaxCreates != DefaultLegacyUsersSyncMaxCreates {
-		t.Fatalf("apply defaults = %+v", got.Apply)
-	}
-}
-
-func TestLoadFromBytes_LegacyUsersSyncApply(t *testing.T) {
-	t.Setenv("TEST_LEGACY_SYNC_LOCK_DSN", "postgres://test@localhost/csar_authn_session")
-	cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
-legacy_users_sync:
-  enabled: true
-  lock_database_dsn: "${TEST_LEGACY_SYNC_LOCK_DSN}"
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  apply:
-    enabled: true
-    actions: ["link"]
-    max_links: 30
-`))
-	if err != nil {
-		t.Fatalf("LoadFromBytes() error = %v", err)
-	}
-	if cfg.LegacyUsersSync.LockDatabaseDSN != "postgres://test@localhost/csar_authn_session" {
-		t.Fatal("lock DSN was not expanded")
-	}
-	got := cfg.LegacyUsersSync.Apply
-	if !got.Enabled || len(got.Actions) != 1 || got.Actions[0] != LegacyUsersSyncActionLink || got.MaxLinks != 30 || got.MaxCreates != DefaultLegacyUsersSyncMaxCreates {
-		t.Fatalf("apply = %+v", got)
-	}
-}
-
-func TestLoadFromBytes_LegacyUsersSyncValidation(t *testing.T) {
-	cases := map[string]struct {
-		section string
-		want    string
-	}{
-		"no subjects": {`
-legacy_users_sync:
-  enabled: true
-`, "legacy_users_sync.allowed_subjects is required"},
-		"user subject": {`
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["user-1"]
-`, "is not a service subject"},
-		"negative cap": {`
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  max_users: -1
-`, "legacy_users_sync.max_users"},
-		"unknown action": {`
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  apply:
-    actions: ["merge"]
-`, "unknown action"},
-		"negative apply cap": {`
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  apply:
-    max_links: -1
-`, "caps must not be negative"},
-		"bad override": {`
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  identity_overrides:
-    1: "not-a-uuid"
-`, "legacy_users_sync.identity_overrides[1]"},
-	}
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			_, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + tc.section))
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("error = %v, want %q", err, tc.want)
-			}
-		})
-	}
-}
-
 func TestOutboxCannotEnableWithoutAuditTransport(t *testing.T) {
 	_, err := LoadFromBytes([]byte(`base_url: https://auth.example.com
 database:
@@ -519,20 +409,6 @@ audit_outbox_enabled: true
 `))
 	if err == nil || !strings.Contains(err.Error(), "audit_outbox_enabled") {
 		t.Fatal("outbox enabled without transport", err)
-	}
-}
-
-func TestLegacyUsersSyncApplyRequiresSessionDSN(t *testing.T) {
-	_, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
-legacy_users_sync:
-  enabled: true
-  allowed_subjects: ["svc:legacy-identity-sync"]
-  apply:
-    enabled: true
-    actions: ["link"]
-`))
-	if err == nil || !strings.Contains(err.Error(), "legacy_users_sync.lock_database_dsn is required") {
-		t.Fatalf("missing session DSN: %v", err)
 	}
 }
 

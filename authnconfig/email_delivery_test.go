@@ -10,7 +10,7 @@ import (
 
 func TestEmailOTPSelectelDefaultsAndSecretExpansion(t *testing.T) {
 	t.Setenv("SELECTEL_SMTP_PASSWORD", "test-selectel-password")
-	cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
+	cfg, err := LoadFromBytes([]byte(authnBaseYAML + `
 email_otp:
   enabled: true
   sender_address: login@example.com
@@ -51,7 +51,7 @@ func TestEmailOTPDeliveryValidation(t *testing.T) {
 		{"legacy conflict", "postbox: {auth: {auth_mode: metadata}}\n  delivery: {provider: selectel, selectel: {username: user, password: pass}}", "cannot both"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + "\nemail_otp:\n  enabled: true\n  sender_address: login@example.com\n  " + tt.body + "\n"))
+			cfg, err := LoadFromBytes([]byte(authnBaseYAML + "\nemail_otp:\n  enabled: true\n  sender_address: login@example.com\n  " + tt.body + "\n"))
 			if tt.want != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.want) {
 					t.Fatalf("expected %s, got %v", tt.want, err)
@@ -69,7 +69,7 @@ func TestEmailOTPDeliveryValidation(t *testing.T) {
 }
 
 func TestEmailOTPLegacyDeliveryCompatibility(t *testing.T) {
-	cfg, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
+	cfg, err := LoadFromBytes([]byte(authnBaseYAML + `
 email_otp:
   enabled: true
   sender_address: login@example.com
@@ -88,7 +88,7 @@ email_otp:
 func TestEmailOTPLegacyPostboxURLValidation(t *testing.T) {
 	for _, endpoint := range []string{"http://example.com", "https://example.com?token=secret", "https://user:secret@example.com", "https://example.com#fragment"} {
 		t.Run(endpoint, func(t *testing.T) {
-			_, err := LoadFromBytes([]byte(legacyUsersSyncBaseYAML + `
+			_, err := LoadFromBytes([]byte(authnBaseYAML + `
 email_otp:
   enabled: true
   sender_address: login@example.com

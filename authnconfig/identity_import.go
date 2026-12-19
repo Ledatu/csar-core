@@ -47,9 +47,6 @@ func (c *Config) validateIdentityPolicy() error {
 	if p.Enabled && (c.Database.Driver != "postgres" || !c.AuditOutboxEnabled || !c.TLS.IsEnabled() || c.TLS.ClientCAFile == "" || !identityName(p.RouterPeerCN)) {
 		return fmt.Errorf("identity_import: PostgreSQL, transactional audit and verified client TLS are required")
 	}
-	if c.LegacyUsersSync.Enabled && p.Enabled && c.LegacyUsersSync.LockDatabaseDSN != "" && p.LockDatabaseDSN != "" && c.LegacyUsersSync.LockDatabaseDSN != p.LockDatabaseDSN {
-		return fmt.Errorf("identity_import: old and new importers require the same lock endpoint")
-	}
 	for name, i := range p.Importers {
 		if !identityName(name) || !strings.HasPrefix(i.Subject, "svc:") || !identityName(strings.TrimPrefix(i.Subject, "svc:")) || !ValidIdentityValue(i.Source, 128) || len(i.Providers) < 1 || len(i.Providers) > 16 || i.MaxUsers < 1 || i.MaxUsers > 20000 || len(i.Overrides) > 20000 {
 			return fmt.Errorf("identity_import: invalid importer binding or bounds")
