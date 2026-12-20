@@ -1,6 +1,8 @@
 package clientx
 
 import (
+	"encoding/json"
+	"github.com/ledatu/csar-core/apierror"
 	"net/http"
 	"strings"
 	"time"
@@ -32,4 +34,22 @@ func routerHints(h http.Header) (string, time.Duration) {
 		}
 	}
 	return status, time.Duration(millis) * time.Millisecond
+}
+
+// A generic upstream 503 and CSAR's post-proxy backpressure can have the
+// same status and retry headers. Require the reserved header as well as a
+// complete matching protocol envelope. Unknown versions fail closed.
+func routerRefused(resp *http.Response, body []byte) bool {
+	if resp.StatusCode != http.StatusServiceUnavailable {
+		return false
+	}
+	single := func(name, want string) bool {
+		values := resp.Header.Values(name)
+		return len(values) == 1 && values[0] == want
+	}
+	if !single(apierror.DispatchHeader, apierror.NotDispatched) || !single("X-CSAR-Protocol-Version", "1") || !single("X-CSAR-Status", apierror.CodeThrottled) {
+		return false
+	}
+	var e apierror.Response
+	return json.Unmarshal(body, &e) == nil && e.Status == resp.StatusCode && e.Code == apierror.CodeThrottled
 }

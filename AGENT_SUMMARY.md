@@ -592,3 +592,11 @@ manual issuance. Only a direct access-resource operation explicitly carrying
 the matching non-native prefix may return an unclassified legacy API key.
 All native credential operations and delegation keep their verified identity
 requirements. The issuer must bind the prefix to persisted imported grants.
+
+## Router dispatch evidence
+
+For single-attempt calls to an authenticated updated CSAR router,
+clientx.Error.CSARNotDispatched reports a complete marked pre-proxy throttle
+response. Origin and CSARStatus alone do not prove this. The csarclient
+wrapper clears the signal after any prior attempt. Upgrade all router
+instances before consuming the signal. Never trust arbitrary HTTP peers.

@@ -8,6 +8,13 @@ import (
 	"net/http"
 )
 
+// DispatchHeader is reserved for the router. A forwarded response, including
+// a 429 translated into 503, must never carry this value.
+const (
+	DispatchHeader = "X-CSAR-Dispatch"
+	NotDispatched  = "not-dispatched"
+)
+
 // Standard error codes returned by CSAR.
 const (
 	CodeRouteNotFound           = "route_not_found"

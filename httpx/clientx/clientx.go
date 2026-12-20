@@ -62,6 +62,10 @@ type Error struct {
 	// CSARStatus and CSARWait preserve only sanitized router protocol signals.
 	CSARStatus string
 	CSARWait   time.Duration
+	// CSARNotDispatched applies only to the current wire attempt to an
+	// authenticated router that strips DispatchHeader from upstream responses.
+	// Origin and CSARStatus alone cannot establish that no dispatch occurred.
+	CSARNotDispatched bool
 	// RetryAfterHeader is kept separately so protocol-aware callers can honor
 	// header precedence while legacy RetryAfter retains its conservative maximum.
 	RetryAfterHeader time.Duration
@@ -238,13 +242,14 @@ func execRead(ctx context.Context, req *http.Request, opts Options, readSuccess 
 		origin := classifyResponseOrigin(capped, resp.Header)
 		logNonSuccess(ctx, opts, req, resp.StatusCode, truncated, origin)
 		return nil, resp.StatusCode, &Error{
-			Status:     resp.StatusCode,
-			Method:     req.Method,
-			Path:       req.URL.Path,
-			Body:       capped,
-			Origin:     origin,
-			RetryAfter: responseRetryAfter(hint, raw, origin, resp.StatusCode),
-			CSARStatus: routerStatus, CSARWait: routerWait, RetryAfterHeader: hint,
+			Status:            resp.StatusCode,
+			Method:            req.Method,
+			Path:              req.URL.Path,
+			Body:              capped,
+			Origin:            origin,
+			RetryAfter:        responseRetryAfter(hint, raw, origin, resp.StatusCode),
+			CSARNotDispatched: !truncated && routerRefused(resp, raw),
+			CSARStatus:        routerStatus, CSARWait: routerWait, RetryAfterHeader: hint,
 		}
 	}
 	if result.decodeErr != nil {

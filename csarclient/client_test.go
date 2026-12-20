@@ -141,3 +141,57 @@ func TestGenericClientBoundsAndCancellation(t *testing.T) {
 		t.Fatal("cancellation not preserved", err)
 	}
 }
+
+func TestOnlySingleMarkedRouterRefusalProvesNoDispatch(t *testing.T) {
+	for _, tc := range []string{"marked", "missing", "duplicate", "other", "wrong-body", "wrong-version", "unknown-status", "invalid-body", "marked-409", "duplicate-status", "duplicate-version", "later-attempt"} {
+		t.Run(tc, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				n := calls.Add(1)
+				w.Header().Set("X-CSAR-Protocol-Version", "1")
+				w.Header().Set("X-CSAR-Status", "throttled")
+				w.Header().Set("X-CSAR-Wait-MS", "1")
+				if tc != "missing" && (tc != "later-attempt" || n > 1) {
+					w.Header().Set("X-CSAR-Dispatch", "not-dispatched")
+				}
+				if tc == "duplicate" {
+					w.Header().Add("X-CSAR-Dispatch", "not-dispatched")
+				}
+				if tc == "other" {
+					w.Header().Set("X-CSAR-Status", "backpressure")
+				}
+				if tc == "wrong-version" {
+					w.Header().Set("X-CSAR-Protocol-Version", "2")
+				}
+				switch tc {
+				case "unknown-status":
+					w.Header().Set("X-CSAR-Status", "unexpected")
+				case "duplicate-status":
+					w.Header().Add("X-CSAR-Status", "throttled")
+				case "duplicate-version":
+					w.Header().Add("X-CSAR-Protocol-Version", "1")
+				case "marked-409":
+					w.WriteHeader(409)
+					_, _ = w.Write([]byte(`{"code":"throttled","status":503}`))
+					return
+				}
+				w.WriteHeader(503)
+				if tc == "invalid-body" {
+					_, _ = w.Write([]byte(`{"code":"throttled","status":503`))
+					return
+				}
+				if tc == "wrong-body" {
+					_, _ = w.Write([]byte(`{"code":"upstream_error","status":503}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"code":"throttled","status":503}`))
+			}))
+			defer server.Close()
+			c := newTestClient(t, server, func(cfg *Config) { cfg.MaxRetries = 1; cfg.WaitBudget = time.Second })
+			_, err := DoJSON[any](context.Background(), c, Request{Method: "POST", Path: "/generate", ReplaySafe: tc == "later-attempt"})
+			if err == nil || err.CSARNotDispatched != (tc == "marked") || (calls.Load() == 2) != (tc == "later-attempt") {
+				t.Fatal(err, calls.Load())
+			}
+		})
+	}
+}
