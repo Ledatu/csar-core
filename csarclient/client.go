@@ -154,6 +154,10 @@ func DoJSON[T any](ctx context.Context, c *Client, r Request) (T, *clientx.Error
 		if callErr == nil {
 			return out, nil
 		}
+		if attempt > 0 {
+			// A refusal of a later retry says nothing about earlier attempts.
+			callErr.CSARNotDispatched = false
+		}
 		if callErr.CSARWait > 0 {
 			callErr.RetryAfter = callErr.CSARWait
 		} else if callErr.RetryAfterHeader > 0 {
