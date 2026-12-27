@@ -12,27 +12,31 @@ import (
 // details. Callers must not expose malformed identity metadata in HTTP errors.
 var ErrUntrustedRouterIdentity = errors.New("verified router identity required")
 
+// VerifiedRouterPeer checks only the configured mTLS peer and verified leaf.
+// The caller still owns gateway assertion parsing and authorization.
+func VerifiedRouterPeer(r *http.Request, expectedCN string) bool {
+	if r == nil || expectedCN == "" || strings.TrimSpace(expectedCN) != expectedCN || r.TLS == nil || len(r.TLS.PeerCertificates) == 0 || r.TLS.PeerCertificates[0] == nil {
+		return false
+	}
+	peer := r.TLS.PeerCertificates[0]
+	if peer.Subject.CommonName != expectedCN {
+		return false
+	}
+	for _, chain := range r.TLS.VerifiedChains {
+		if len(chain) > 0 && chain[0] != nil && chain[0].Equal(peer) {
+			return true
+		}
+	}
+	return false
+}
+
 // VerifiedRouterIdentity parses gateway assertions only from the explicitly
 // configured, verified mTLS router peer. It rejects ambiguous reserved headers and
 // malformed caller/origin envelopes without falling back to an earlier context.
 // This opt-in helper does not authorize requests: owners retain tenant, subject
 // kind, current decision and scope policy. TLS configuration owns the trusted CA.
 func VerifiedRouterIdentity(r *http.Request, expectedCN string) (gatewayctx.Identity, error) {
-	if r == nil || expectedCN == "" || strings.TrimSpace(expectedCN) != expectedCN || r.TLS == nil || len(r.TLS.PeerCertificates) == 0 || r.TLS.PeerCertificates[0] == nil {
-		return gatewayctx.Identity{}, ErrUntrustedRouterIdentity
-	}
-	peer := r.TLS.PeerCertificates[0]
-	if peer.Subject.CommonName != expectedCN {
-		return gatewayctx.Identity{}, ErrUntrustedRouterIdentity
-	}
-	verified := false
-	for _, chain := range r.TLS.VerifiedChains {
-		if len(chain) > 0 && chain[0] != nil && chain[0].Equal(peer) {
-			verified = true
-			break
-		}
-	}
-	if !verified {
+	if !VerifiedRouterPeer(r, expectedCN) {
 		return gatewayctx.Identity{}, ErrUntrustedRouterIdentity
 	}
 	counts := make(map[string]int)
