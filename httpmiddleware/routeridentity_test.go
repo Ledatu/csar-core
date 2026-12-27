@@ -136,3 +136,26 @@ func TestVerifiedRouterIdentityPreservesOwnerPolicyAndDoesNotMutate(t *testing.T
 		t.Fatal("source trust became a permission decision", id, err)
 	}
 }
+
+func TestVerifiedRouterPeerDoesNotRequireAssertions(t *testing.T) {
+	const cn = "dedicated-router"
+	r := routerIdentityRequest(t)
+	r.Header = nil
+	if !VerifiedRouterPeer(r, cn) {
+		t.Fatal("valid STS peer rejected")
+	}
+	if _, err := VerifiedRouterIdentity(r, cn); err == nil {
+		t.Fatal("missing subject accepted")
+	}
+	if VerifiedRouterPeer(nil, cn) || VerifiedRouterPeer(r, "") || VerifiedRouterPeer(r, " "+cn) || VerifiedRouterPeer(r, "other") {
+		t.Fatal("invalid peer accepted")
+	}
+	r.TLS.VerifiedChains = [][]*x509.Certificate{nil, {nil}, {{Raw: []byte("another")}}}
+	if VerifiedRouterPeer(r, cn) {
+		t.Fatal("wrong verified leaf")
+	}
+	r.TLS.PeerCertificates[0] = nil
+	if VerifiedRouterPeer(r, cn) {
+		t.Fatal("nil peer")
+	}
+}

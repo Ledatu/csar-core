@@ -1,3 +1,7 @@
+## Shared transport checks
+
+`httpmiddleware.VerifiedRouterPeer` verifies the configured peer CN and leaf chain independently of caller assertions. `VerifiedRouterIdentity` reuses it and still checks gateway headers and subject. `httpx.PositiveID` takes a caller-selected bound. `httpx.ReadStrictJSONQuery` validates the media type and sole body source before strict decoding. No access policy is selected by these helpers.
+
 ## Optional decision input restrictions
 
 Decision profiles may opt into single_resource and require_uuids for decide-only operations. Both default off. Strict schema readers must be upgraded before publishing these fields.
